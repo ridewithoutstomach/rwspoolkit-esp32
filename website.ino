@@ -1,5 +1,5 @@
 /* *****************************************************************
-   RWS Pool-Kit v7.1
+   RWS Pool-Kit v7.2
    Copyright (c) 2022-2026 Ridewithoutstomach
    https://rws.casa-eller.de
    https://github.com/ridewithoutstomach/rwspoolkit-esp32
@@ -489,6 +489,14 @@ void handleForm() {
       if (check_chlorinator) {
         if (server.hasArg("check_orp_interval_delay")) strcpy(check_orp_interval_delay, server.arg("check_orp_interval_delay").c_str());
         if (server.hasArg("hostname_chlorinator"))     strcpy(hostname_chlorinator,     server.arg("hostname_chlorinator").c_str());
+        // v7.2: Relais-Nr (1-8, sonst leer = 1) + Passwort
+        if (server.hasArg("relay_chlorinator")) {
+          int r = server.arg("relay_chlorinator").toInt();
+          if (r >= 1 && r <= 8) snprintf(relay_chlorinator, sizeof(relay_chlorinator), "%d", r);
+          else relay_chlorinator[0] = '\0';
+        }
+        if (server.hasArg("password_chlorinator"))
+          snprintf(password_chlorinator, sizeof(password_chlorinator), "%s", server.arg("password_chlorinator").c_str());
         if (server.hasArg("orp_dblchk"))               strcpy(orp_dblchk,               server.arg("orp_dblchk").c_str());
         if (server.hasArg("ChlorInterval"))            strcpy(ChlorInterval,            server.arg("ChlorInterval").c_str());
         // v7.0
@@ -567,6 +575,74 @@ void handleForm() {
     }
     server.send(200, "text/html", message);
   }
+  // v7.2: Test-Toggle Chlorinator (nur bei laufender Pumpe, nicht waehrend Chloren/Schock)
+  else if (server.hasArg("chlor_test_toggle")) {
+    Serial.println(" ----------------- Server.has Arg  chlor_test_toggle .-........!");
+    String message;
+    addTop(message);
+    if ( !login ) {
+      message += F("<br><h1><center><a href=\"/\" class=\"button3\">Login first!</a>");
+    }
+    else if (!pumpe_on) {
+      message += F("<br><h1><center><a href=\"chlorinator.htm\" class=\"button3\">Test abgelehnt: Pumpe ist aus</a>");
+    }
+    else if (shock_active || chlor_phase != CHLOR_PHASE_OBSERVE) {
+      message += F("<br><h1><center><a href=\"chlorinator.htm\" class=\"button3\">Test abgelehnt: Chloren l&auml;uft (Phase/Schock)</a>");
+    }
+    else {
+      String resp = tasmota_cmd(hostname_chlorinator, password_chlorinator,
+                                String("Power") + relay_nr(relay_chlorinator) + "%20TOGGLE", chlorinator_fail_time);
+      chlor_test_on = (resp.indexOf("\"ON\"") >= 0);
+      message += F("<br><h1><center><a href=\"chlorinator.htm\" class=\"button3\">Back</a></h1>");
+      message += F("<p><center>Chlorinator ");
+      message += hostname_chlorinator;
+      message += F(" Power");
+      message += relay_nr(relay_chlorinator);
+      message += F(" TOGGLE<br>Tasmota: <b>");
+      message += html_escape(resp);
+      message += F("</b>");
+      if (chlor_test_on) message += F("<br>Wird automatisch AUS geschaltet, sobald die Pumpe ausgeht.");
+      message += F("</center></p>");
+    }
+    server.send(200, "text/html", message);
+  }
+  // v7.2: Test PH-Minus (EIN, AUS nach on-time bzw. per Tasmota-PulseTime; kein Fuellstand-Abzug)
+  else if (server.hasArg("phminus_test")) {
+    Serial.println(" ----------------- Server.has Arg  phminus_test .-........!");
+    String message;
+    addTop(message);
+    if ( !login ) {
+      message += F("<br><h1><center><a href=\"/\" class=\"button3\">Login first!</a>");
+    }
+    else {
+      String resp = tasmota_cmd(hostname_phminus, password_phminus,
+                                String("Power") + relay_nr(relay_phminus) + "%201", phminus_fail_time);
+      bool on = (resp.indexOf("\"ON\"") >= 0);
+      if (on && atoi(phminus_ontime) > 0) {
+        phminus_running   = true;
+        phminus_on_millis = millis();
+      }
+      message += F("<br><h1><center><a href=\"phminus.htm\" class=\"button3\">Back</a></h1>");
+      message += F("<p><center>PH-Minus ");
+      message += hostname_phminus;
+      message += F(" Power");
+      message += relay_nr(relay_phminus);
+      message += F(" ON<br>Tasmota: <b>");
+      message += html_escape(resp);
+      message += F("</b>");
+      if (on) {
+        if (atoi(phminus_ontime) > 0) {
+          message += F("<br>PoolKit schaltet nach ");
+          message += phminus_ontime;
+          message += F(" s wieder AUS.");
+        } else {
+          message += F("<br>Keine on-time eingetragen: AUS nur per Tasmota-PulseTime.");
+        }
+      }
+      message += F("</center></p>");
+    }
+    server.send(200, "text/html", message);
+  }
   else if (server.hasArg("chlor_status_reset")) {
     Serial.println(" ----------------- Server.has Arg  chlor_status_reset .-........!");
     if ( login ) {
@@ -605,19 +681,25 @@ void handleForm() {
     Serial.println(" ----------------- Server.has Arg  phminus .-........!");
     delay(100);
     if ( login ) {
-      int z = strcmp(server.arg(0).c_str(), "Yes");
-      if ( z == 0 ) {
-        check_phminus = true;
+      // v7.2: Felder per Name statt per Position lesen (neue Felder verschieben sonst die Indizes)
+      check_phminus = (server.arg("check_phminus") == "Yes");
+      if (server.hasArg("check_phMinus_interval_delay")) strcpy(check_phMinus_interval_delay, server.arg("check_phMinus_interval_delay").c_str());
+      if (server.hasArg("hostname_phminus"))    strcpy(hostname_phminus,    server.arg("hostname_phminus").c_str());
+      if (server.hasArg("phminus_fuellstand"))  strcpy(phminus_fuellstand,  server.arg("phminus_fuellstand").c_str());
+      if (server.hasArg("phminus_dosiermenge")) strcpy(phminus_dosiermenge, server.arg("phminus_dosiermenge").c_str());
+      if (server.hasArg("phminus_dblchk"))      strcpy(phminus_dblchk,      server.arg("phminus_dblchk").c_str());
+      if (server.hasArg("password_phminus"))    strcpy(password_phminus,    server.arg("password_phminus").c_str());
+      // v7.2: Relais-Nr (1-8, sonst leer = 1) + on-time in s (leer = kein AUS durch PoolKit)
+      if (server.hasArg("relay_phminus")) {
+        int r = server.arg("relay_phminus").toInt();
+        if (r >= 1 && r <= 8) snprintf(relay_phminus, sizeof(relay_phminus), "%d", r);
+        else relay_phminus[0] = '\0';
       }
-      else {
-        check_phminus = false;
+      if (server.hasArg("phminus_ontime")) {
+        long t = server.arg("phminus_ontime").toInt();
+        if (t > 0 && t <= 9999999L) snprintf(phminus_ontime, sizeof(phminus_ontime), "%ld", t);
+        else phminus_ontime[0] = '\0';
       }
-      strcpy(check_phMinus_interval_delay, server.arg(1).c_str());
-      strcpy(hostname_phminus, server.arg(2).c_str());
-      strcpy(phminus_fuellstand, server.arg(3).c_str());
-      strcpy(phminus_dosiermenge, server.arg(4).c_str());
-      strcpy(phminus_dblchk, server.arg(5).c_str());
-      strcpy(password_phminus, server.arg(6).c_str());
 
       // PH-Filter: Fensterlaenge (Sekunden) mit Validierung
       if (server.hasArg("ph_mean_window")) {
@@ -955,7 +1037,7 @@ void handleRoot() {
                    "<link rel='stylesheet' type='text/css' href='/style.css'>\n"
                    "</head>\n");
       message += F("<body>\n");
-      message += F("<header>\n<h1>RWS Pool-KIT (V7.1)</h1>\n</header>\n<main>\n");
+      message += F("<header>\n<h1>RWS Pool-KIT (V7.2)</h1>\n</header>\n<main>\n");
       message += F("<h2><center>WiFi Konfiguration</h2>");
       message += F("<center><form method='POST' action='/wifisave'><table>");
 
@@ -996,13 +1078,13 @@ void handleRoot() {
       message =  F("<!DOCTYPE html>\n"
                    "<html lang='en'>\n"
                    "<head>\n"
-                   "<title>RWS POOL-Kit V7.1</title>\n"
+                   "<title>RWS POOL-Kit V7.2</title>\n"
                    "<meta http-equiv=\"content-type\" content=\"text/html; charset=utf-8\">\n"
                    "<meta name=\"viewport\" content=\"width=device-width\">\n"
                    "<link rel='stylesheet' type='text/css' href='/style.css'>\n"
                    "</head>\n");
       message += F("<body>\n");
-      message += F("<header>\n<h1><center>RWS Pool-Kit V7.1</center></h1>\n"
+      message += F("<header>\n<h1><center>RWS Pool-Kit V7.2</center></h1>\n"
                    "<nav><p></p></nav>\n</header>\n"
                    "<main>\n");
       message += F("<h2><center>Login!</h2>");
@@ -1284,7 +1366,7 @@ void addTop(String &message)
                "<link rel='stylesheet' type='text/css' href='/style.css'>\n"
                "</head>\n");
   message += F("<body>\n");
-  message += F("<header>\n<h1>RWS Pool-KIT (V7.1)</h1>\n"
+  message += F("<header>\n<h1>RWS Pool-KIT (V7.2)</h1>\n"
                "<nav><center><p>"
                "<a href=\"/\" class=\"button3\">Dashboard</a>"
                "<a href=\"pool.htm\" class=\"button3\">Pool&Pump</a>"
@@ -1318,7 +1400,7 @@ void addTop2(String &message)
                "<link rel='stylesheet' type='text/css' href='/style.css'>\n"
                "</head>\n");
   message += F("<body>\n");
-  message += F("<header>\n<h1>RWS Pool-KIT (V7.1)</h1>\n"
+  message += F("<header>\n<h1>RWS Pool-KIT (V7.2)</h1>\n"
                "</center><main>\n");
 }
 
@@ -1327,7 +1409,7 @@ void addBottom(String &message) {
   message += F("</main>\n"
                "<footer>\n<p>");
   message += F("<span id='min'>");
-  message += ("&nbsp; RWS Pool-KIT V7.1 - (c)2021-2026 Bernd Eller <br>");
+  message += ("&nbsp; RWS Pool-KIT V7.2 - (c)2021-2026 Bernd Eller <br>");
   message += ("&nbsp; uptime: ");
   message += uptime_formatter::getUptime();
   server.send(200, "text/html", message);

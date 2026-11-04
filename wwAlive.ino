@@ -1,5 +1,5 @@
 /* *****************************************************************
-   RWS Pool-Kit v7.1
+   RWS Pool-Kit v7.2
    Copyright (c) 2022-2026 Ridewithoutstomach
    https://rws.casa-eller.de
    https://github.com/ridewithoutstomach/rwspoolkit-esp32
@@ -145,6 +145,7 @@ void send_alive(){
   if (!wifi_isconnected()) return;
 
   http.begin(client, "http://" + String(hostname_alive) + "/cm?cmnd=Event%20alive");
+  { String ref = tasmota_referer(hostname_alive); if (ref.length()) http.addHeader("Referer", ref); }   // v7.2
   int httpCode = http.GET();
 
   if (httpCode == HTTP_CODE_OK) {

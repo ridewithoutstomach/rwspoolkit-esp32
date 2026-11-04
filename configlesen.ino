@@ -1,5 +1,5 @@
 /* *****************************************************************
-   RWS Pool-Kit v7.1
+   RWS Pool-Kit v7.2
    Copyright (c) 2022-2026 Ridewithoutstomach
    https://rws.casa-eller.de
    https://github.com/ridewithoutstomach/rwspoolkit-esp32
@@ -213,6 +213,9 @@ void write_chlorinator(){
         file.write(reinterpret_cast<uint8_t*>(&shock_hours),              sizeof(shock_hours));
         file.write(reinterpret_cast<uint8_t*>(&shock_end_epoch),          sizeof(shock_end_epoch));
         file.write(reinterpret_cast<uint8_t*>(&shock_post_distribute),    sizeof(shock_post_distribute));
+        // v7.2: Relais-Nr + Passwort Chlorinator
+        file.write(reinterpret_cast<uint8_t*>(&relay_chlorinator),        sizeof(relay_chlorinator));
+        file.write(reinterpret_cast<uint8_t*>(&password_chlorinator),     sizeof(password_chlorinator));
         file.close();
 
 }
@@ -262,6 +265,11 @@ void read_chlorinator(){
           file.read(reinterpret_cast<uint8_t*>(&shock_end_epoch),          sizeof(shock_end_epoch));
         if (file.available() >= (int)sizeof(shock_post_distribute))
           file.read(reinterpret_cast<uint8_t*>(&shock_post_distribute),    sizeof(shock_post_distribute));
+        // v7.2: Relais-Nr + Passwort Chlorinator
+        if (file.available() >= (int)sizeof(relay_chlorinator))
+          file.read(reinterpret_cast<uint8_t*>(&relay_chlorinator),        sizeof(relay_chlorinator));
+        if (file.available() >= (int)sizeof(password_chlorinator))
+          file.read(reinterpret_cast<uint8_t*>(&password_chlorinator),     sizeof(password_chlorinator));
         file.close();
         orp_chk_counter_read = orp_chk_counter;
 
@@ -300,6 +308,9 @@ void write_phminuspmp(){
         file.write(reinterpret_cast<uint8_t*>(&password_phminus), sizeof(password_phminus));
         file.write(reinterpret_cast<uint8_t*>(&ph_mean_window), sizeof(ph_mean_window));
         file.write(reinterpret_cast<uint8_t*>(&ph_spike_threshold), sizeof(ph_spike_threshold));
+        // v7.2: Relais-Nr + on-time PH-Minus
+        file.write(reinterpret_cast<uint8_t*>(&relay_phminus), sizeof(relay_phminus));
+        file.write(reinterpret_cast<uint8_t*>(&phminus_ontime), sizeof(phminus_ontime));
 
         file.close();
 
@@ -324,6 +335,11 @@ void read_phminuspmp(){
           file.read(reinterpret_cast<uint8_t*>(&ph_mean_window), sizeof(ph_mean_window));
         if (file.available() >= (int)sizeof(ph_spike_threshold))
           file.read(reinterpret_cast<uint8_t*>(&ph_spike_threshold), sizeof(ph_spike_threshold));
+        // v7.2: Relais-Nr + on-time PH-Minus
+        if (file.available() >= (int)sizeof(relay_phminus))
+          file.read(reinterpret_cast<uint8_t*>(&relay_phminus), sizeof(relay_phminus));
+        if (file.available() >= (int)sizeof(phminus_ontime))
+          file.read(reinterpret_cast<uint8_t*>(&phminus_ontime), sizeof(phminus_ontime));
 
         file.close();
         //strcpy(check_phMinus_interval_delay_std, check_phMinus_interval_delay);

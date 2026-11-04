@@ -1,5 +1,5 @@
 /* *****************************************************************
-   RWS Pool-Kit v7.1
+   RWS Pool-Kit v7.2
    Copyright (c) 2022-2026 Ridewithoutstomach
    https://rws.casa-eller.de
    https://github.com/ridewithoutstomach/rwspoolkit-esp32
@@ -74,7 +74,21 @@ String message;
   message += F("<tr><td>&nbsp;Hostname/IP Chlorinator:&nbsp;</td>");
   message += F("<td>&nbsp;<input type=\"text\" name=\"hostname_chlorinator\" minlength=\"4\" maxlength=\"48\" value=\"");
   message += hostname_chlorinator;
-  message += F("\"></td><td>&nbsp;Tasmota Device</td></tr>");
+  message += F("\"></td><td>&nbsp;Tasmota Device");
+  // v7.2: Schalter "Test Device", gehoert zum separaten Form "chltest" (unten), nicht zu den Settings
+  message += F("<button type=\"submit\" form=\"chltest\" title=\"Relais umschalten (nur bei laufender Pumpe)\" style=\"margin-left:0.6em;padding:0.1em 0.9em;border-radius:0.8em;border:none;background-color:tomato;color:black;cursor:pointer\">Test Device</button>");
+  message += F("</td></tr>");
+
+  // v7.2: Relais-Nr + Passwort
+  message += F("<tr><td>&nbsp;Relay Chlorinator (1-8):&nbsp;</td>");
+  message += F("<td>&nbsp;<input type=\"number\" min=\"1\" max=\"8\" name=\"relay_chlorinator\" value=\"");
+  message += relay_chlorinator;
+  message += F("\"></td><td>&nbsp;Tasmota relay, leave it blank for 1</td></tr>");
+
+  message += F("<tr><td>&nbsp;Password Chlorinator:&nbsp;</td>");
+  message += F("<td>&nbsp;<input type=\"password\" name=\"password_chlorinator\" maxlength=\"48\" value=\"");
+  message += password_chlorinator;
+  message += F("\"></td><td>&nbsp;leave it blank for no password</td></tr>");
 
   message += F("<tr><td>&nbsp;Double-Checks: &nbsp;</td>");
   message += F("<td>&nbsp;<input type=\"number\" min=\"1\" name=\"orp_dblchk\" value=\"");
@@ -116,6 +130,9 @@ String message;
   message += F("</table>");
   message += F("<br><br><input type=\"submit\" value=\"Submit\"></form><br></br>");
 
+  // v7.2: Form fuer den Schalter "Test Device" in der Zeile "Tasmota Device"
+  message += F("<form id=\"chltest\" action=\"/action_page\"><input type=\"hidden\" name=\"chlor_test_toggle\" value=\"1\"></form>");
+
   // v7.1: Status-Reset (eigenes Form, damit es nicht zusammen mit Settings ausgeloest wird)
   message += F("<form action=\"/action_page\" onsubmit=\"return confirm('Chlor-Status wirklich zuruecksetzen? Phase wird auf BEOBACHTEN gestellt, Today-Counter und Last-Start werden geloescht.');\">");
   message += F("<input type=\"hidden\" name=\"chlor_status_reset\" value=\"1\">");
@@ -144,6 +161,9 @@ String message;
   message += F("<p><b>Activate Chlorinator</b><br>Master-Schalter der gesamten Chlor-Regelung.</p>");
   message += F("<p><b>Check Chlorinator all (s)</b><br>Mess-Takt der ORP-Sonde. Default 59 s. Gilt in allen Phasen.</p>");
   message += F("<p><b>Hostname/IP Chlorinator</b><br>Tasmota-Ger&auml;t, das den Chlorinator schaltet.</p>");
+  message += F("<p><b>Test Device</b> (Zeile Hostname)<br>Schaltet das Chlorinator-Relais um und zeigt die Tasmota-Antwort, z.B. {&quot;POWER8&quot;:&quot;ON&quot;}. Nur bei laufender Pumpe und nicht w&auml;hrend Chloren/Schockchloren. Geht die Pumpe aus, schaltet das PoolKit den Chlorinator automatisch AUS.</p>");
+  message += F("<p><b>Relay Chlorinator (1-8)</b><br>Welches Relais am Tasmota-Ger&auml;t geschaltet wird (Power1..Power8). Leer = 1, f&uuml;r Ein-Kanal-Plugs.</p>");
+  message += F("<p><b>Password Chlorinator</b><br>Web-Passwort des Tasmota-Ger&auml;ts. Leer = kein Passwort. Sonderzeichen sind erlaubt.</p>");
   message += F("<p><b>Double-Checks</b><br>Anzahl aufeinanderfolgender Messungen unter ORP-Min, bevor Chloren ausgel&ouml;st wird. Default 10. Filter gegen kurze Schwankungen.</p>");
   message += F("<p><b>Pulsetime (min)</b><br>Maximale Dauer einer Chloren-Phase. Default 30.</p>");
 

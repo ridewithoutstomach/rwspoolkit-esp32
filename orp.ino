@@ -1,5 +1,5 @@
 /* *****************************************************************
-   RWS Pool-Kit v7.1
+   RWS Pool-Kit v7.2
    Copyright (c) 2022-2026 Ridewithoutstomach
    https://rws.casa-eller.de
    https://github.com/ridewithoutstomach/rwspoolkit-esp32
@@ -115,27 +115,23 @@ const char* chlor_phase_name(uint8_t p) {
 // Chlorinator-Tasmota schalten + ThingSpeak-Field setzen.
 // Pumpe wird hier nicht angefasst.
 void chlorinator_on() {
-  if (!cached_connect(hostname_chlorinator, 80, chlorinator_fail_time)) {
+  if (!tasmota_power(hostname_chlorinator, password_chlorinator, relay_chlorinator, true, chlorinator_fail_time)) {
     Serial.println("connection chlorinator failed");
     return;
   }
   Serial.println("Switch on Chlorinator");
-  client.print(String("GET ") + "/cm?cmnd=Power1%201" + " HTTP/1.1\r\n" + "Host: " + hostname_chlorinator + "\r\n" + "Connection: close\r\n\r\n");
-  client.stop();
   ThingSpeak.setField(String(chlorinatorID).toInt(), 1);
   orp_on = true;
 }
 
 void chlorinator_off() {
-  if (!cached_connect(hostname_chlorinator, 80, chlorinator_fail_time)) {
+  if (!tasmota_power(hostname_chlorinator, password_chlorinator, relay_chlorinator, false, chlorinator_fail_time)) {
     Serial.println("connection chlorinator failed");
     orp_on = false;
     ThingSpeak.setField(String(chlorinatorID).toInt(), 0);
     return;
   }
   Serial.println("Switch off Chlorinator");
-  client.print(String("GET ") + "/cm?cmnd=Power1%200" + " HTTP/1.1\r\n" + "Host: " + hostname_chlorinator + "\r\n" + "Connection: close\r\n\r\n");
-  client.stop();
   ThingSpeak.setField(String(chlorinatorID).toInt(), 0);
   orp_on = false;
 }
@@ -900,5 +896,32 @@ void chlor_dashboard_block(String &message) {
       message += F(" min)</span>");
     }
     message += F("</small><br>");
+  }
+}
+
+
+
+// v7.2: Chlorinator, der per Test-Toggle eingeschaltet wurde, sicher AUS schalten,
+// sobald die Pumpe aus ist. Uebernimmt die Chlor-Logik (DOSE/Schock), gibt der Test ab.
+void chlor_test_check() {
+  if (!chlor_test_on) return;
+  if (shock_active || chlor_phase != CHLOR_PHASE_OBSERVE) {
+    chlor_test_on = false;      // Logik schaltet jetzt selbst
+    return;
+  }
+  if (pumpe_on) return;
+
+  static unsigned long last_try = 0;
+  if (last_try != 0 && millis() - last_try < 10000UL) return;
+  last_try = millis();
+
+  chlorinator_fail_time = 0;
+  if (tasmota_power(hostname_chlorinator, password_chlorinator, relay_chlorinator, false, chlorinator_fail_time)) {
+    Serial.println("Chlor-Test: Pumpe aus -> Chlorinator AUS");
+    chlor_test_on = false;
+    orp_on = false;
+    last_try = 0;
+  } else {
+    Serial.println("Chlor-Test: AUS fehlgeschlagen, neuer Versuch in 10 s");
   }
 }

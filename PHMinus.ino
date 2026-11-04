@@ -1,5 +1,5 @@
 /* *****************************************************************
-   RWS Pool-Kit v7.1
+   RWS Pool-Kit v7.2
    Copyright (c) 2022-2026 Ridewithoutstomach
    https://rws.casa-eller.de
    https://github.com/ridewithoutstomach/rwspoolkit-esp32
@@ -170,7 +170,7 @@ void check_phMinus(){
                    
 
 
-             if (!cached_connect(hostname_phminus, 80, phminus_fail_time)) {
+             if (!tasmota_power(hostname_phminus, password_phminus, relay_phminus, true, phminus_fail_time)) {
                 Serial.println("connection PHMinus-Pump failed");
                 phminus_dblchk_counter = 0;
                 write_phminuspmp();
@@ -189,8 +189,12 @@ void check_phMinus(){
 
                    
                   
-                  client.print(String("GET ") + "/cm?user=admin&password=" + password_phminus + "&cmnd=Power1%201" + " HTTP/1.1\r\n" + "Host: " + hostname_phminus + "\r\n" + "Connection: close\r\n\r\n");
-                  client.stop();
+                  // v7.2: EIN wurde oben per tasmota_power() gesendet. Ist eine on-time gesetzt,
+                  // schaltet phminus_off_check() nach Ablauf wieder AUS.
+                  if (atoi(phminus_ontime) > 0) {
+                    phminus_running   = true;
+                    phminus_on_millis = millis();
+                  }
                   //client.print(String("GET ") + "/cm?cmnd=Power1%201" + " HTTP/1.1\r\n" + "Host: " + hostname_phminus + "\r\n" + "Connection: close\r\n\r\n");
                   // phminus_fuellstand aktualisieren
                   // phminus_fuellstand = phminus_fuellstand - phminus_dosiermenge;
@@ -226,3 +230,41 @@ void check_phMinus(){
 }
 
  //     PH Minus Ende       PH Minus Ende         PH Minus Ende
+
+
+
+// v7.2: PH-Minus nach eingestellter on-time AUS schalten (aus loop() gerufen, nicht blockierend).
+// Bei Verbindungsfehler alle 10 s neuer Versuch, die 5-min-Sperre von cached_connect() wird umgangen.
+void phminus_off_check() {
+  if (!phminus_running) return;
+  unsigned long ontime_ms = (unsigned long)atol(phminus_ontime) * 1000UL;
+  if (millis() - phminus_on_millis < ontime_ms) return;
+
+  static unsigned long last_try = 0;
+  if (last_try != 0 && millis() - last_try < 10000UL) return;
+  last_try = millis();
+
+  phminus_fail_time = 0;
+  if (tasmota_power(hostname_phminus, password_phminus, relay_phminus, false, phminus_fail_time)) {
+    Serial.print("PH-Minus OFF after ");
+    Serial.print(phminus_ontime);
+    Serial.println(" s");
+    phminus_running = false;
+    last_try = 0;
+  } else {
+    Serial.println("PH-Minus OFF failed, retry in 10 s");
+  }
+}
+
+// v7.2: Beim Start einmal AUS senden, falls das PoolKit das AUS verwaltet.
+// Schuetzt davor, dass PH-Minus nach einem Neustart mitten in der Dosierung an bleibt.
+void phminus_off_boot() {
+  if (atoi(phminus_ontime) <= 0) return;
+  if (tasmota_power(hostname_phminus, password_phminus, relay_phminus, false, phminus_fail_time)) {
+    Serial.println("Boot: PH-Minus Off");
+  } else {
+    Serial.println("Boot: PH-Minus Off failed, retry via phminus_off_check()");
+    phminus_running   = true;   // AUS ueber phminus_off_check() nachholen
+    phminus_on_millis = millis() - (unsigned long)atol(phminus_ontime) * 1000UL;
+  }
+}

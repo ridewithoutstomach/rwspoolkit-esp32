@@ -1,5 +1,5 @@
 /* *****************************************************************
-   RWS Pool-Kit v7.1
+   RWS Pool-Kit v7.2
    Copyright (c) 2022-2026 Ridewithoutstomach
    https://rws.casa-eller.de
    https://github.com/ridewithoutstomach/rwspoolkit-esp32
@@ -8,6 +8,16 @@
   *****************************************************************
    MIT License - see LICENSE file for details.
   *******************************************************************/
+// v7.2 - Chlorinator + PH-Minus: Tasmota-Relais 1-8 waehlbar (leer = Power1, wie bisher)
+//       - Alle Tasmota-Befehle senden einen Referer (IP des Geraets) -> funktioniert
+//         auch mit aktiver Tasmota-Referer-Pruefung (SetOption128 0), Hostname bleibt
+//       - Schalter "Test Device": Chlorinator TOGGLE (nur bei laufender Pumpe, AUS sobald Pumpe aus),
+//         PH-Minus Test (EIN + AUS nach on-time, ohne Fuellstand-Abzug), mit Tasmota-Antwort
+//       - Tasmota-Passwoerter werden URL-kodiert (Sonderzeichen funktionieren jetzt,
+//         betrifft auch Heater, Fan, FlowControl)
+//       - Chlorinator: Tasmota-Webpasswort einstellbar
+//       - PH-Minus: optionale Einschaltdauer (s), PoolKit schaltet selbst wieder AUS
+//         (leer = wie bisher nur EIN, AUS per Tasmota-PulseTime)
 // v6.3 - Login-PIN wieder aenderbar ueber Webseite (/pw.htm)
 //       - PIN wird in LittleFS gespeichert (/lizenz.cfg), XOR-verschluesselt
 //       - Initial-PIN bleibt im Code als Default
@@ -192,6 +202,9 @@ char check_orp_interval_delay[15] {"20"};            // Sekunden!!  - muss umger
 //char check_orp_interval_delay_std[15] {"20"};            // Sekunden!!  - muss umgerechnet werden
 char ChlorInterval[15] {"30"};                      // minuten - Pulsetime / Max-Dauer Chloren-Phase
 char hostname_chlorinator[60] {"chlorinator_shelly"};
+char relay_chlorinator[4] {""};            // v7.2: Tasmota-Relais 1-8, leer = 1
+char password_chlorinator[60] {""};        // v7.2: Tasmota-Webpasswort, leer = keins
+bool chlor_test_on = false;                // v7.2: Chlorinator per Test-Toggle eingeschaltet (AUS bei Pumpe aus)
 const char* datei_chlorinator = "/chlorinator.cfg";
 
 // v7.0: Phasen-basierte Chlorinator-Steuerung
@@ -244,6 +257,10 @@ char hostname_phminus[60] {"phminusPmP"};
 char phminus_fuellstand[16] {"0.00"};
 char phminus_dosiermenge[15] {"0.00"};
 char password_phminus[60] {""};
+char relay_phminus[4] {""};                // v7.2: Tasmota-Relais 1-8, leer = 1
+char phminus_ontime[8] {""};               // v7.2: Einschaltdauer in s, PoolKit schaltet danach AUS. Leer = kein AUS (wie bisher)
+bool          phminus_running   = false;    // v7.2: PH-Minus ist an, AUS steht noch aus
+unsigned long phminus_on_millis = 0;        // v7.2: millis() beim EIN
 const char* datei_phminuspmp = "/phminuspmp.cfg";
 
 // PH-Filter (gleitender Mittelwert + Spike-Rejection)
@@ -509,10 +526,11 @@ init_timers();    // v6.0: Defaults setzen bevor Config geladen wird
 read_timer();
 read_heater();
 read_alive();
+phminus_off_boot();   // v7.2: PH-Minus sicher AUS nach Neustart (falls on-time gesetzt)
 
 // v6.0: polling is always on
 polling = true;
-Serial.println("v7.1: polling=TRUE (always on)");
+Serial.println("v7.2: polling=TRUE (always on)");
 
 
 
@@ -717,6 +735,8 @@ void loop() {
   reStation();
   
   server.handleClient();                  //Handle client requests   // Webserver
+  phminus_off_check();                   // v7.2: PH-Minus nach on-time AUS schalten
+  chlor_test_check();                    // v7.2: Test-Chlorinator AUS wenn Pumpe aus
 
 
    
@@ -741,7 +761,7 @@ void loop() {
   if (millis() - debug_last_print >= 10000) {
     debug_last_print = millis();
     Serial.println("");
-    Serial.println("--- v7.1 LOOP ---");
+    Serial.println("--- v7.2 LOOP ---");
     Serial.print("polling=TRUE");
     Serial.print(" ph_fault_counter=");
     Serial.print(ph_fault_counter);
@@ -775,7 +795,7 @@ void loop() {
     Serial.print("C Humidity=");
     Serial.print(dht_hum(), 1);
     Serial.println("%");
-    Serial.println("--- v7.1 LOOP END ---");
+    Serial.println("--- v7.2 LOOP END ---");
   }
 
   if (polling == true) {                 //if polling is turned on, run the sequencer
@@ -943,6 +963,98 @@ bool cached_connect(const char* host, int port, unsigned long &fail_time) {
   Serial.print("connection failed (cached 5min): ");
   Serial.println(host);
   return false;
+}
+
+// v7.2: Passwort fuer die URL kodieren (Sonderzeichen wie & # % + ? = Leerzeichen
+// wuerden sonst die Tasmota-URL zerlegen). Buchstaben, Ziffern und - _ . ~ bleiben.
+String url_encode(const char* in) {
+  String out;
+  const char* hex = "0123456789ABCDEF";
+  for (const unsigned char* p = (const unsigned char*)in; *p; p++) {
+    unsigned char c = *p;
+    if (isalnum(c) || c == '-' || c == '_' || c == '.' || c == '~') {
+      out += (char)c;
+    } else {
+      out += '%';
+      out += hex[c >> 4];
+      out += hex[c & 0x0F];
+    }
+  }
+  return out;
+}
+
+// v7.2: Referer-Header fuer Tasmota (SetOption128 = 0: Tasmota nimmt /cm-Befehle nur an,
+// wenn der Referer mit http://<eigene IP> beginnt). Die IP ist die, mit der der globale
+// client gerade verbunden ist (vom Hostnamen per DNS aufgeloest). Aeltere Tasmota bzw.
+// SetOption128 1 ignorieren den Header.
+String referer_hdr() {
+  return String("Referer: http://") + client.remoteIP().toString() + "/\r\n";
+}
+
+// v7.2: Referer fuer HTTPClient-Aufrufe: Hostname selbst aufloesen (Fallback .local).
+// Leer, wenn nicht aufloesbar - dann wird ohne Referer gesendet (wie bisher).
+String tasmota_referer(const char* host) {
+  IPAddress ip;
+  if (WiFi.hostByName(host, ip) || WiFi.hostByName((String(host) + ".local").c_str(), ip)) {
+    return String("http://") + ip.toString() + "/";
+  }
+  return "";
+}
+
+// v7.2: Tasmota-Befehl fuer die Test-Buttons senden und die Antwort zurueckgeben,
+// z.B. {"POWER8":"ON"}. cmnd ist bereits URL-kodiert (z.B. "Power8%20TOGGLE").
+// Umgeht die 5-min-Sperre, damit der Test sofort ein Ergebnis zeigt.
+String tasmota_cmd(const char* host, const char* pw, const String &cmnd, unsigned long &fail_time) {
+  fail_time = 0;
+  if (!cached_connect(host, 80, fail_time)) return F("Keine Verbindung zum Host");
+  client.print(String("GET ") + "/cm?user=admin&password=" + url_encode(pw) + "&cmnd=" + cmnd
+               + " HTTP/1.1\r\n" + "Host: " + host + "\r\n" + referer_hdr() + "Connection: close\r\n\r\n");
+  String resp;
+  unsigned long start = millis();
+  while (millis() - start < 3000UL && (client.connected() || client.available())) {
+    while (client.available()) resp += (char)client.read();
+    yield();
+  }
+  client.stop();
+  if (resp.length() == 0) return F("Keine Antwort (Verbindung abgebrochen, Referer/Passwort?)");
+  int body = resp.indexOf("\r\n\r\n");
+  String out = (body >= 0) ? resp.substring(body + 4) : resp;
+  out.trim();
+  Serial.print("Tasmota "); Serial.print(host); Serial.print(" "); Serial.print(cmnd);
+  Serial.print(" -> "); Serial.println(out);
+  return out;
+}
+
+// v7.2: Text fuer HTML-Ausgabe entschaerfen
+String html_escape(const String &in) {
+  String out;
+  for (unsigned int i = 0; i < in.length(); i++) {
+    char c = in[i];
+    if (c == '<') out += F("&lt;");
+    else if (c == '>') out += F("&gt;");
+    else if (c == '&') out += F("&amp;");
+    else out += c;
+  }
+  return out;
+}
+
+// v7.2: Relais-Nummer 1-8 aus Config, leer/ungueltig -> "1" (Verhalten wie bisher)
+const char* relay_nr(const char* r) {
+  int n = atoi(r);
+  if (n < 1 || n > 8) return "1";
+  return r;
+}
+
+// v7.2: Tasmota-Relais schalten: /cm?user=admin&password=<pw>&cmnd=Power<N>%20<0|1>
+// Ohne gesetztes Webpasswort ignoriert Tasmota user/password.
+bool tasmota_power(const char* host, const char* pw, const char* relay, bool on, unsigned long &fail_time) {
+  if (!cached_connect(host, 80, fail_time)) return false;
+  client.print(String("GET ") + "/cm?user=admin&password=" + url_encode(pw) + "&cmnd=Power" + relay_nr(relay) + (on ? "%201" : "%200")
+               + " HTTP/1.1\r\n" + "Host: " + host + "\r\n" + referer_hdr() + "Connection: close\r\n\r\n");
+  client.stop();
+  Serial.print("Tasmota "); Serial.print(host); Serial.print(" Power"); Serial.print(relay_nr(relay));
+  Serial.println(on ? " ON" : " OFF");
+  return true;
 }
 
 //function that controls the pumps activation and output

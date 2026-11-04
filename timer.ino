@@ -1,5 +1,5 @@
 /* *****************************************************************
-   RWS Pool-Kit v7.1
+   RWS Pool-Kit v7.2
    Copyright (c) 2022-2026 Ridewithoutstomach
    https://rws.casa-eller.de
    https://github.com/ridewithoutstomach/rwspoolkit-esp32
@@ -96,7 +96,7 @@ void timer(){
                  Serial.println("connection failed");
              }
              else{
-                 client.print(String("GET ") + "/cm?cmnd=" + "Power" + pumpe_temp + "%201" + " HTTP/1.1\r\n" + "Host: " + hostname_pumpe + "\r\n" + "Connection: close\r\n\r\n");
+                 client.print(String("GET ") + "/cm?cmnd=" + "Power" + pumpe_temp + "%201" + " HTTP/1.1\r\n" + "Host: " + hostname_pumpe + "\r\n" + referer_hdr() + "Connection: close\r\n\r\n");
                  client.stop();
                  ThingSpeak.setField(String(pumpID).toInt(), atoi(pumpe_temp));
                  zeit_on = true;
@@ -218,7 +218,7 @@ void timer2(){
         Serial.print(cmd);
         Serial.print(" -> ");
         Serial.println(hostname_pumpe);
-        client.print(String("GET ") + cmd + " HTTP/1.1\r\n" + "Host: " + hostname_pumpe + "\r\n" + "Connection: close\r\n\r\n");
+        client.print(String("GET ") + cmd + " HTTP/1.1\r\n" + "Host: " + hostname_pumpe + "\r\n" + referer_hdr() + "Connection: close\r\n\r\n");
         client.stop();
         ThingSpeak.setField(String(pumpID).toInt(), best_speed);
         zeit_on = true;

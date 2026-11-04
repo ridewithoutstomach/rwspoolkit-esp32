@@ -1,5 +1,5 @@
 /* *****************************************************************
-   RWS Pool-Kit v7.1
+   RWS Pool-Kit v7.2
    Copyright (c) 2022-2026 Ridewithoutstomach
    https://rws.casa-eller.de
    https://github.com/ridewithoutstomach/rwspoolkit-esp32
@@ -65,7 +65,7 @@ void check_temp(){
                   Serial.println("Switch on Heater");
                   Serial.println("######################");
                   Serial.println("");
-                  client.print(String("GET ") + "/cm?user=admin&password=" + password_heater + "&cmnd=Power1%201" + " HTTP/1.1\r\n" + "Host: " + hostname_heater + "\r\n" + "Connection: close\r\n\r\n");
+                  client.print(String("GET ") + "/cm?user=admin&password=" + url_encode(password_heater) + "&cmnd=Power1%201" + " HTTP/1.1\r\n" + "Host: " + hostname_heater + "\r\n" + referer_hdr() + "Connection: close\r\n\r\n");
                   client.stop();
             }
 
@@ -79,7 +79,7 @@ void check_temp(){
             Serial.println("Switch off Heater");
             Serial.println("######################");
             Serial.println("");
-            client.print(String("GET ") + "/cm?user=admin&password=" + password_heater + "&cmnd=Power1%200" + " HTTP/1.1\r\n" + "Host: " + hostname_heater + "\r\n" + "Connection: close\r\n\r\n");
+            client.print(String("GET ") + "/cm?user=admin&password=" + url_encode(password_heater) + "&cmnd=Power1%200" + " HTTP/1.1\r\n" + "Host: " + hostname_heater + "\r\n" + referer_hdr() + "Connection: close\r\n\r\n");
             client.stop();
            }
         }
@@ -104,7 +104,7 @@ void check_temp(){
                   Serial.println("Switch on Fan");
                   Serial.println("######################");
                   Serial.println("");
-                  client.print(String("GET ") + "/cm?user=admin&password=" + password_fan + "&cmnd=Power1%201" + " HTTP/1.1\r\n" + "Host: " + hostname_fan + "\r\n" + "Connection: close\r\n\r\n");
+                  client.print(String("GET ") + "/cm?user=admin&password=" + url_encode(password_fan) + "&cmnd=Power1%201" + " HTTP/1.1\r\n" + "Host: " + hostname_fan + "\r\n" + referer_hdr() + "Connection: close\r\n\r\n");
                   client.stop();
             }
 
@@ -118,7 +118,7 @@ void check_temp(){
             Serial.println("Switch off Fan");
             Serial.println("######################");
             Serial.println("");
-            client.print(String("GET ") + "/cm?user=admin&password=" + password_fan + "&cmnd=Power1%200" + " HTTP/1.1\r\n" + "Host: " + hostname_fan + "\r\n" + "Connection: close\r\n\r\n");
+            client.print(String("GET ") + "/cm?user=admin&password=" + url_encode(password_fan) + "&cmnd=Power1%200" + " HTTP/1.1\r\n" + "Host: " + hostname_fan + "\r\n" + referer_hdr() + "Connection: close\r\n\r\n");
             client.stop();
            }
         }

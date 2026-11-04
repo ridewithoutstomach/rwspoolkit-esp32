@@ -1,5 +1,5 @@
 /* *****************************************************************
-   RWS Pool-Kit v7.1
+   RWS Pool-Kit v7.2
    Copyright (c) 2022-2026 Ridewithoutstomach
    https://rws.casa-eller.de
    https://github.com/ridewithoutstomach/rwspoolkit-esp32
@@ -59,7 +59,16 @@ String message;
   message += F("<tr><td>&nbsp;Hostname/IP PH-MinusPMP: &nbsp;</td>");
   message += F("<td>&nbsp;<input type=\"text\" name=\"hostname_phminus\"  minlength=\"4\" maxlength=\"48\"  value= ");
   message += hostname_phminus;
-  message += F("> &nbsp; Tasomta Device &nbsp;</td></tr>");   
+  message += F("> &nbsp; Tasmota Device");
+  // v7.2: Schalter "Test Device", gehoert zum separaten Form "phtest" (unten), nicht zu den Settings
+  message += F("<button type=\"submit\" form=\"phtest\" title=\"EIN, nach on-time AUS (ohne on-time: Tasmota-PulseTime). Fuellstand bleibt.\" style=\"margin-left:0.6em;padding:0.1em 0.9em;border-radius:0.8em;border:none;background-color:tomato;color:black;cursor:pointer\">Test Device</button>");
+  message += F("&nbsp;</td></tr>");
+
+  // v7.2: Relais-Nr
+  message += F("<tr><td>&nbsp;Relay PH-MinusPMP (1-8): &nbsp;</td>");
+  message += F("<td>&nbsp;<input type=\"number\" min=\"1\" max=\"8\" name=\"relay_phminus\" value=\"");
+  message += relay_phminus;
+  message += F("\"> &nbsp; Tasmota relay, leave it blank for 1 &nbsp;</td></tr>");
 
   message += F("<tr><td>&nbsp;PH-Minus volume (Liter):&nbsp;</td>");
   message += F("<td>&nbsp;<input type=\"text\" name=\"phminus_fuellstand\" pattern=\"[0-9]*[.]{0,}[0-9]{1,2}\" value= ");
@@ -70,6 +79,12 @@ String message;
   message += F("<td>&nbsp;<input type=\"text\" name=\"phminus_dosiermenge\" pattern=\"[0-9]*[.]{0,}[0-9]{1,2}\" value= ");
   message += phminus_dosiermenge;
   message += F("> &nbsp; how many ml we dosage per impuls &nbsp;</td></tr>");   
+
+  // v7.2: Einschaltdauer, PoolKit schaltet danach AUS
+  message += F("<tr><td>&nbsp;Pump on-time (s): &nbsp;</td>");
+  message += F("<td>&nbsp;<input type=\"number\" min=\"1\" name=\"phminus_ontime\" value=\"");
+  message += phminus_ontime;
+  message += F("\"> &nbsp; PoolKit switches OFF after this time, blank = Tasmota PulseTime &nbsp;</td></tr>");
   
   message += F("<tr><td>&nbsp;Double-Checks: &nbsp;</td>");
   message += F("<td>&nbsp;<input type=\"number\" min=\"1\" name=\"phminus_dblchk\" min=\"1\" pattern=\"[0-9]*\" value= ");
@@ -94,6 +109,9 @@ String message;
   message += F("</table>");
   //message += F("<em><b><br>Setting new Values takes around 20s. Please wait..");
   message += F("<br><br><input type=\"submit\" value=\"Submit\"></form><br></br>"); 
+
+  // v7.2: Form fuer den Schalter "Test Device" in der Zeile "Tasmota Device"
+  message += F("<form id=\"phtest\" action=\"/action_page\"><input type=\"hidden\" name=\"phminus_test\" value=\"1\"></form>");
   message += F("</center>");
   
   

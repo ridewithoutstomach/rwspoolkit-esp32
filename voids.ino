@@ -1,5 +1,5 @@
 /* *****************************************************************
-   RWS Pool-Kit v7.1
+   RWS Pool-Kit v7.2
    Copyright (c) 2022-2026 Ridewithoutstomach
    https://rws.casa-eller.de
    https://github.com/ridewithoutstomach/rwspoolkit-esp32
@@ -18,18 +18,24 @@ void alles_aus(){
      /*
       if (cached_connect(hostname_pumpe, 80, pumpe_fail_time)) {
               Serial.println("Rebooting: Pump Off");
-              client.print(String("GET ") + "/cm?cmnd=" + "Power" + pumpe_aus + "%20" + oops + " HTTP/1.1\r\n" + "Host: " + hostname_pumpe + "\r\n" + "Connection: close\r\n\r\n");
+              client.print(String("GET ") + "/cm?cmnd=" + "Power" + pumpe_aus + "%20" + oops + " HTTP/1.1\r\n" + "Host: " + hostname_pumpe + "\r\n" + referer_hdr() + "Connection: close\r\n\r\n");
               //client.print(String("GET ") + "/cm?cmnd=" + "Power" + pumpe_aus + "%201" + " HTTP/1.1\r\n" + "Host: " + hostname_pumpe + "\r\n" + "Connection: close\r\n\r\n");
               client.stop();
               ThingSpeak.setField(String(pumpID).toInt(), 0);
           }
     */
-    if (cached_connect(hostname_chlorinator, 80, chlorinator_fail_time)) {
+    if (tasmota_power(hostname_chlorinator, password_chlorinator, relay_chlorinator, false, chlorinator_fail_time)) {
               Serial.println("Rebooting: Chlorinator Off");
-
-              client.print(String("GET ") + "/cm?cmnd=Power1%200" + " HTTP/1.1\r\n" + "Host: " + hostname_chlorinator + "\r\n" + "Connection: close\r\n\r\n");
-              client.stop();
               ThingSpeak.setField(String(pumpID).toInt(), 0);
+          }
+
+    // v7.2: PH-Minus ebenfalls AUS, wenn das PoolKit das AUS verwaltet (on-time gesetzt)
+    if (atoi(phminus_ontime) > 0) {
+              phminus_fail_time = 0;   // 5-min-Sperre fuer das AUS umgehen
+              if (tasmota_power(hostname_phminus, password_phminus, relay_phminus, false, phminus_fail_time)) {
+                Serial.println("Rebooting: PH-Minus Off");
+                phminus_running = false;
+              }
           }
 
 
@@ -54,7 +60,7 @@ void call_pumpe_aus(){
           }
           else{
               Serial.println("Pump Off");
-              client.print(String("GET ") + "/cm?cmnd=" + "Power" + pumpe_aus + "%20" + oops + " HTTP/1.1\r\n" + "Host: " + hostname_pumpe + "\r\n" + "Connection: close\r\n\r\n");
+              client.print(String("GET ") + "/cm?cmnd=" + "Power" + pumpe_aus + "%20" + oops + " HTTP/1.1\r\n" + "Host: " + hostname_pumpe + "\r\n" + referer_hdr() + "Connection: close\r\n\r\n");
               client.stop();
               ThingSpeak.setField(String(pumpID).toInt(), 0);
               pumpe_on = false;
@@ -68,7 +74,7 @@ void call_pumpe_hand(){
           }
           else{
               Serial.println("Pump ON (Manual)");
-              client.print(String("GET ") + "/cm?cmnd=" + "Power" + pumpe_hand + "%201" + " HTTP/1.1\r\n" + "Host: " + hostname_pumpe + "\r\n" + "Connection: close\r\n\r\n");
+              client.print(String("GET ") + "/cm?cmnd=" + "Power" + pumpe_hand + "%201" + " HTTP/1.1\r\n" + "Host: " + hostname_pumpe + "\r\n" + referer_hdr() + "Connection: close\r\n\r\n");
               client.stop();
               ThingSpeak.setField(String(pumpID).toInt(), atoi(pumpe_hand));
               pumpe_on = true;
@@ -88,7 +94,7 @@ void call_pumpe_dosierung(){
           }
           else{
               Serial.println("            Pump On (Dosage calling)           ****");
-              client.print(String("GET ") + "/cm?cmnd=" + "Power" + pumpe_dosierung + "%201" + " HTTP/1.1\r\n" + "Host: " + hostname_pumpe + "\r\n" + "Connection: close\r\n\r\n");
+              client.print(String("GET ") + "/cm?cmnd=" + "Power" + pumpe_dosierung + "%201" + " HTTP/1.1\r\n" + "Host: " + hostname_pumpe + "\r\n" + referer_hdr() + "Connection: close\r\n\r\n");
               client.stop();
               ThingSpeak.setField(String(pumpID).toInt(), atoi(pumpe_dosierung));
               pumpe_on = true;
@@ -149,7 +155,8 @@ void check_flowcontrol_switch(){
               return;  // Host war kuerzlich nicht erreichbar
             }
             flow = false;
-            http.begin(client, "http://" + String(hostname_flowcontrol) + "/cm?user=admin&password=" + password_flowcontrol + "&cmnd=status%2010");  // Starte Abfrage FlowControl
+            http.begin(client, "http://" + String(hostname_flowcontrol) + "/cm?user=admin&password=" + url_encode(password_flowcontrol) + "&cmnd=status%2010");  // Starte Abfrage FlowControl
+            { String ref = tasmota_referer(hostname_flowcontrol); if (ref.length()) http.addHeader("Referer", ref); }   // v7.2
             int httpCode = http.GET();
 
             if (httpCode > 0) {
