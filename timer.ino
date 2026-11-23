@@ -1,5 +1,5 @@
 /* *****************************************************************
-   RWS Pool-Kit v7.2
+   RWS Pool-Kit v7.3
    Copyright (c) 2022-2026 Ridewithoutstomach
    https://rws.casa-eller.de
    https://github.com/ridewithoutstomach/rwspoolkit-esp32
@@ -83,9 +83,27 @@ void timer(){
   }
 
   if ( winter_modus == true ){
-     if (RTD.get_last_received_reading() < String(winter_temp).toInt() || dht_temp() < String(winter_shaft_temp).toInt() ){
+     // v7.3: Ein = Wasser ODER Schacht unter Schwelle (wie bisher).
+     // Aus erst nach Mindestlaufzeit UND wenn beide >= Schwelle + Hysterese.
+     float w_temp = RTD.get_last_received_reading();
+     float s_temp = dht_temp();
+     float w_lim = atof(winter_temp);
+     float s_lim = atof(winter_shaft_temp);
+     if (!winter_active) {
+        if (w_temp < w_lim || s_temp < s_lim) {
+           winter_active = true;
+           winter_on_ms = millis();
+        }
+     }
+     else if (millis() - winter_on_ms >= (unsigned long)winter_min_run * 60000UL
+              && w_temp >= w_lim + winter_hyst && s_temp >= s_lim + winter_hyst) {
+        winter_active = false;
+        Serial.println(F("Winter: Mindestlaufzeit um + Temp ueber Hysterese -> Ende"));
+     }
+
+     if (winter_active){
         Serial.println("");
-        Serial.print("WinterTemp unterschritten");
+        Serial.print(F("Winter aktiv (Pumpe an)"));
         Serial.println("");
              // v7.0: Manual-Pump-ON friert Pumpenstufe ein
              if (pump_manual_on) {
@@ -112,6 +130,7 @@ void timer(){
 
   }
   else{
+        winter_active = false;   // v7.3: Winter-Modus abgeschaltet -> Anforderung zuruecksetzen
         if ( check_pump_off == "checked" ){
         timer2();
         }

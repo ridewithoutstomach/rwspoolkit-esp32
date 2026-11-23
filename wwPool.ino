@@ -1,5 +1,5 @@
 /* *****************************************************************
-   RWS Pool-Kit v7.2
+   RWS Pool-Kit v7.3
    Copyright (c) 2022-2026 Ridewithoutstomach
    https://rws.casa-eller.de
    https://github.com/ridewithoutstomach/rwspoolkit-esp32
@@ -168,14 +168,25 @@ String message;
 
 
   message += F("<tr><td><small>&nbsp;Winter-Water-Temp (°C)< &nbsp;</td>");
-  message += F("<td><form action=\"/action_page\">&nbsp;<input type=\"number\" name=\"winter_temp\" value=");
+  message += F("<td><form action=\"/action_page\">&nbsp;<input type=\"number\" name=\"winter_temp\" step=\"0.1\" value=");
   message += winter_temp;
   message += F("></td><td><em><small>&nbsp; Switch on Pump if lower&nbsp;</em></td></tr>");
 
   message += F("<tr><td><small>&nbsp;Winter-Shaft-Temp (°C)< &nbsp;</td>");
-  message += F("<td><form action=\"/action_page\">&nbsp;<input type=\"number\" name=\"winter_shaft_temp\" value=");
+  message += F("<td><form action=\"/action_page\">&nbsp;<input type=\"number\" name=\"winter_shaft_temp\" step=\"0.1\" value=");
   message += winter_shaft_temp;
   message += F("></td><td><em><small>&nbsp; Switch on Pump if lower&nbsp;</em></td></tr>");
+
+  // v7.3: Hysterese + Mindestlaufzeit
+  message += F("<tr><td><small>&nbsp;Winter-Hysteresis (°C) &nbsp;</td>");
+  message += F("<td>&nbsp;<input type=\"number\" name=\"winter_hyst\" step=\"0.1\" min=\"0\" max=\"10\" value=");
+  message += String(winter_hyst, 1);
+  message += F("></td><td><em><small>&nbsp;Off if both temps &gt;= limit + this&nbsp;</em></td></tr>");
+
+  message += F("<tr><td><small>&nbsp;Winter-Min-Runtime (min) &nbsp;</td>");
+  message += F("<td>&nbsp;<input type=\"number\" name=\"winter_min_run\" min=\"0\" max=\"1440\" value=");
+  message += winter_min_run;
+  message += F("></td><td><em><small>&nbsp;Pump runs at least this long&nbsp;</em></td></tr>");
   
 
   

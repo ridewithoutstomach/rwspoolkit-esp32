@@ -1,5 +1,5 @@
 /* *****************************************************************
-   RWS Pool-Kit v7.2
+   RWS Pool-Kit v7.3
    Copyright (c) 2022-2026 Ridewithoutstomach
    https://rws.casa-eller.de
    https://github.com/ridewithoutstomach/rwspoolkit-esp32
@@ -415,9 +415,15 @@ void handleForm() {
       strcpy(winter_temp, server.arg(12).c_str());
       strcpy(winter_shaft_temp, server.arg(13).c_str());
 
-      strcpy(reboot_delay, server.arg(14).c_str());
-      strcpy(ph_fault, server.arg(15).c_str());
-      strcpy(orp_fault, server.arg(16).c_str());
+      // v7.3: neue Winter-Felder -> ab hier per Name statt Index
+      winter_hyst = server.arg("winter_hyst").toFloat();
+      if (winter_hyst < 0.0f || winter_hyst > 10.0f) winter_hyst = 0.5;
+      long mr = server.arg("winter_min_run").toInt();
+      winter_min_run = (mr < 0 || mr > 1440) ? 30 : (uint16_t)mr;
+
+      strcpy(reboot_delay, server.arg("reboot_delay").c_str());
+      strcpy(ph_fault, server.arg("ph_fault").c_str());
+      strcpy(orp_fault, server.arg("orp_fault").c_str());
 
       delay(100);
       write_pool();
@@ -1037,7 +1043,7 @@ void handleRoot() {
                    "<link rel='stylesheet' type='text/css' href='/style.css'>\n"
                    "</head>\n");
       message += F("<body>\n");
-      message += F("<header>\n<h1>RWS Pool-KIT (V7.2)</h1>\n</header>\n<main>\n");
+      message += F("<header>\n<h1>RWS Pool-KIT (V7.3)</h1>\n</header>\n<main>\n");
       message += F("<h2><center>WiFi Konfiguration</h2>");
       message += F("<center><form method='POST' action='/wifisave'><table>");
 
@@ -1078,13 +1084,13 @@ void handleRoot() {
       message =  F("<!DOCTYPE html>\n"
                    "<html lang='en'>\n"
                    "<head>\n"
-                   "<title>RWS POOL-Kit V7.2</title>\n"
+                   "<title>RWS POOL-Kit V7.3</title>\n"
                    "<meta http-equiv=\"content-type\" content=\"text/html; charset=utf-8\">\n"
                    "<meta name=\"viewport\" content=\"width=device-width\">\n"
                    "<link rel='stylesheet' type='text/css' href='/style.css'>\n"
                    "</head>\n");
       message += F("<body>\n");
-      message += F("<header>\n<h1><center>RWS Pool-Kit V7.2</center></h1>\n"
+      message += F("<header>\n<h1><center>RWS Pool-Kit V7.3</center></h1>\n"
                    "<nav><p></p></nav>\n</header>\n"
                    "<main>\n");
       message += F("<h2><center>Login!</h2>");
@@ -1366,7 +1372,7 @@ void addTop(String &message)
                "<link rel='stylesheet' type='text/css' href='/style.css'>\n"
                "</head>\n");
   message += F("<body>\n");
-  message += F("<header>\n<h1>RWS Pool-KIT (V7.2)</h1>\n"
+  message += F("<header>\n<h1>RWS Pool-KIT (V7.3)</h1>\n"
                "<nav><center><p>"
                "<a href=\"/\" class=\"button3\">Dashboard</a>"
                "<a href=\"pool.htm\" class=\"button3\">Pool&Pump</a>"
@@ -1400,7 +1406,7 @@ void addTop2(String &message)
                "<link rel='stylesheet' type='text/css' href='/style.css'>\n"
                "</head>\n");
   message += F("<body>\n");
-  message += F("<header>\n<h1>RWS Pool-KIT (V7.2)</h1>\n"
+  message += F("<header>\n<h1>RWS Pool-KIT (V7.3)</h1>\n"
                "</center><main>\n");
 }
 
@@ -1409,7 +1415,7 @@ void addBottom(String &message) {
   message += F("</main>\n"
                "<footer>\n<p>");
   message += F("<span id='min'>");
-  message += ("&nbsp; RWS Pool-KIT V7.2 - (c)2021-2026 Bernd Eller <br>");
+  message += F("&nbsp; RWS Pool-KIT V7.3 - (c)2021-2026 Bernd Eller <br>");
   message += ("&nbsp; uptime: ");
   message += uptime_formatter::getUptime();
   server.send(200, "text/html", message);

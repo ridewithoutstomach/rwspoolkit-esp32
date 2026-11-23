@@ -1,5 +1,5 @@
 /* *****************************************************************
-   RWS Pool-Kit v7.2
+   RWS Pool-Kit v7.3
    Copyright (c) 2022-2026 Ridewithoutstomach
    https://rws.casa-eller.de
    https://github.com/ridewithoutstomach/rwspoolkit-esp32
@@ -111,6 +111,9 @@ void write_pool(){
         file.write(reinterpret_cast<uint8_t*>(&winter_temp), sizeof(winter_temp));
         file.write(reinterpret_cast<uint8_t*>(&winter_shaft_temp), sizeof(winter_shaft_temp));
         file.write(reinterpret_cast<uint8_t*>(&winter_modus), sizeof(winter_modus));
+        // v7.3: neu angehaengt - alte Config-Dateien enden vorher, dann bleiben die Defaults
+        file.write(reinterpret_cast<uint8_t*>(&winter_hyst), sizeof(winter_hyst));
+        file.write(reinterpret_cast<uint8_t*>(&winter_min_run), sizeof(winter_min_run));
 
         
         file.close();
@@ -142,6 +145,11 @@ void read_pool(){
         file.read(reinterpret_cast<uint8_t*>(&winter_temp), sizeof(winter_temp));
         file.read(reinterpret_cast<uint8_t*>(&winter_shaft_temp), sizeof(winter_shaft_temp));
         file.read(reinterpret_cast<uint8_t*>(&winter_modus), sizeof(winter_modus));
+        // v7.3: bei alter Config-Datei (kuerzer) bleiben die Defaults erhalten
+        file.read(reinterpret_cast<uint8_t*>(&winter_hyst), sizeof(winter_hyst));
+        file.read(reinterpret_cast<uint8_t*>(&winter_min_run), sizeof(winter_min_run));
+        if (!(winter_hyst >= 0.0f && winter_hyst <= 10.0f)) winter_hyst = 0.5;
+        if (winter_min_run > 1440) winter_min_run = 30;
         
         file.close();
   }    

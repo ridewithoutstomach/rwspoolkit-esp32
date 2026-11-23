@@ -1,5 +1,5 @@
 /* *****************************************************************
-   RWS Pool-Kit v7.2
+   RWS Pool-Kit v7.3
    Copyright (c) 2022-2026 Ridewithoutstomach
    https://rws.casa-eller.de
    https://github.com/ridewithoutstomach/rwspoolkit-esp32
@@ -163,6 +163,11 @@ bool winter_modus = false;
 char pumpe_temp[13] {"1"};
 char winter_temp[13] {"2"};
 char winter_shaft_temp[13] {"2"};
+// v7.3: Winter-Hysterese + Mindestlaufzeit gegen Takten der Pumpe
+float winter_hyst = 0.5;          // °C - Aus erst bei Schwelle + Hysterese
+uint16_t winter_min_run = 30;     // Minuten - Mindestlaufzeit nach Winter-Einschalten
+bool winter_active = false;       // Winter-Modus hat die Pumpe angefordert
+unsigned long winter_on_ms = 0;   // Startzeitpunkt der Winter-Anforderung
 
 
 char reboot_delay[14] {"0"};  // in Stunden! 0 = kein auto-reboot
@@ -530,7 +535,7 @@ phminus_off_boot();   // v7.2: PH-Minus sicher AUS nach Neustart (falls on-time 
 
 // v6.0: polling is always on
 polling = true;
-Serial.println("v7.2: polling=TRUE (always on)");
+Serial.println("v7.3: polling=TRUE (always on)");
 
 
 
@@ -761,7 +766,7 @@ void loop() {
   if (millis() - debug_last_print >= 10000) {
     debug_last_print = millis();
     Serial.println("");
-    Serial.println("--- v7.2 LOOP ---");
+    Serial.println("--- v7.3 LOOP ---");
     Serial.print("polling=TRUE");
     Serial.print(" ph_fault_counter=");
     Serial.print(ph_fault_counter);
@@ -795,7 +800,7 @@ void loop() {
     Serial.print("C Humidity=");
     Serial.print(dht_hum(), 1);
     Serial.println("%");
-    Serial.println("--- v7.2 LOOP END ---");
+    Serial.println("--- v7.3 LOOP END ---");
   }
 
   if (polling == true) {                 //if polling is turned on, run the sequencer
