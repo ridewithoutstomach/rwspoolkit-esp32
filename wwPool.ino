@@ -1,5 +1,5 @@
 /* *****************************************************************
-   RWS Pool-Kit v7.3
+   RWS Pool-Kit v7.5
    Copyright (c) 2022-2026 Ridewithoutstomach
    https://rws.casa-eller.de
    https://github.com/ridewithoutstomach/rwspoolkit-esp32
@@ -187,6 +187,12 @@ String message;
   message += F("<td>&nbsp;<input type=\"number\" name=\"winter_min_run\" min=\"0\" max=\"1440\" value=");
   message += winter_min_run;
   message += F("></td><td><em><small>&nbsp;Pump runs at least this long&nbsp;</em></td></tr>");
+
+  // v7.5: Wartezeit nach dem Booten
+  message += F("<tr><td><small>&nbsp;Winter-Boot-Wait (min) &nbsp;</td>");
+  message += F("<td>&nbsp;<input type=\"number\" name=\"winter_boot_wait\" min=\"0\" max=\"60\" value=");
+  message += winter_boot_wait;
+  message += F("></td><td><em><small>&nbsp;No winter start after reboot for this long&nbsp;</em></td></tr>");
   
 
   

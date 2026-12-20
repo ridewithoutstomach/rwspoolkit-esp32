@@ -1,5 +1,5 @@
 /* *****************************************************************
-   RWS Pool-Kit v7.3
+   RWS Pool-Kit v7.5
    Copyright (c) 2022-2026 Ridewithoutstomach
    https://rws.casa-eller.de
    https://github.com/ridewithoutstomach/rwspoolkit-esp32

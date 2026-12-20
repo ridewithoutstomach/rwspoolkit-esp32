@@ -1,5 +1,5 @@
 /* *****************************************************************
-   RWS Pool-Kit v7.3
+   RWS Pool-Kit v7.5
    Copyright (c) 2022-2026 Ridewithoutstomach
    https://rws.casa-eller.de
    https://github.com/ridewithoutstomach/rwspoolkit-esp32
@@ -420,6 +420,11 @@ void handleForm() {
       if (winter_hyst < 0.0f || winter_hyst > 10.0f) winter_hyst = 0.5;
       long mr = server.arg("winter_min_run").toInt();
       winter_min_run = (mr < 0 || mr > 1440) ? 30 : (uint16_t)mr;
+      // v7.5: Boot-Wartezeit Winter
+      if (server.hasArg("winter_boot_wait")) {
+        long bw = server.arg("winter_boot_wait").toInt();
+        winter_boot_wait = (bw < 0 || bw > 60) ? 1 : (uint16_t)bw;
+      }
 
       strcpy(reboot_delay, server.arg("reboot_delay").c_str());
       strcpy(ph_fault, server.arg("ph_fault").c_str());
@@ -599,6 +604,8 @@ void handleForm() {
       String resp = tasmota_cmd(hostname_chlorinator, password_chlorinator,
                                 String("Power") + relay_nr(relay_chlorinator) + "%20TOGGLE", chlorinator_fail_time);
       chlor_test_on = (resp.indexOf("\"ON\"") >= 0);
+      // v7.4: Test hat geschaltet -> Dosier-Fehleranzeige loeschen
+      if (chlor_test_on || resp.indexOf("\"OFF\"") >= 0) dose_err_clear(DOSE_DEV_CHLOR);
       message += F("<br><h1><center><a href=\"chlorinator.htm\" class=\"button3\">Back</a></h1>");
       message += F("<p><center>Chlorinator ");
       message += hostname_chlorinator;
@@ -624,6 +631,7 @@ void handleForm() {
       String resp = tasmota_cmd(hostname_phminus, password_phminus,
                                 String("Power") + relay_nr(relay_phminus) + "%201", phminus_fail_time);
       bool on = (resp.indexOf("\"ON\"") >= 0);
+      if (on) dose_err_clear(DOSE_DEV_PHMINUS);   // v7.4: Test hat geschaltet -> Fehleranzeige loeschen
       if (on && atoi(phminus_ontime) > 0) {
         phminus_running   = true;
         phminus_on_millis = millis();
@@ -1043,7 +1051,7 @@ void handleRoot() {
                    "<link rel='stylesheet' type='text/css' href='/style.css'>\n"
                    "</head>\n");
       message += F("<body>\n");
-      message += F("<header>\n<h1>RWS Pool-KIT (V7.3)</h1>\n</header>\n<main>\n");
+      message += F("<header>\n<h1>RWS Pool-KIT (V7.5)</h1>\n</header>\n<main>\n");
       message += F("<h2><center>WiFi Konfiguration</h2>");
       message += F("<center><form method='POST' action='/wifisave'><table>");
 
@@ -1084,13 +1092,13 @@ void handleRoot() {
       message =  F("<!DOCTYPE html>\n"
                    "<html lang='en'>\n"
                    "<head>\n"
-                   "<title>RWS POOL-Kit V7.3</title>\n"
+                   "<title>RWS POOL-Kit V7.5</title>\n"
                    "<meta http-equiv=\"content-type\" content=\"text/html; charset=utf-8\">\n"
                    "<meta name=\"viewport\" content=\"width=device-width\">\n"
                    "<link rel='stylesheet' type='text/css' href='/style.css'>\n"
                    "</head>\n");
       message += F("<body>\n");
-      message += F("<header>\n<h1><center>RWS Pool-Kit V7.3</center></h1>\n"
+      message += F("<header>\n<h1><center>RWS Pool-Kit V7.5</center></h1>\n"
                    "<nav><p></p></nav>\n</header>\n"
                    "<main>\n");
       message += F("<h2><center>Login!</h2>");
@@ -1150,6 +1158,8 @@ void handleRoot() {
       pump_manual_dashboard_block(message);
       // v7.1: Schockchloren-Status (nur wenn aktiv)
       shock_block(message, false);
+      // v7.3: Dosier-Fehler (nur wenn Chlorinator/PH-Minus beim Dosieren nicht geschaltet hat)
+      dose_err_dashboard_block(message);
 
       // Counter direkt nach Humidity - eigene Zeilen
       message += (check_phminus ? F("<span style=\"color:#0c0\">&#x2714;</span> ") : F("<span style=\"color:#c00\">&#x2716;</span> "));
@@ -1240,6 +1250,8 @@ void handleRoot() {
     pump_manual_dashboard_block(message);
     // v7.1: Schockchloren-Status (nur wenn aktiv, Bedienung auf Chlorinator-Seite)
     shock_block(message, false);
+    // v7.3: Dosier-Fehler (nur wenn Chlorinator/PH-Minus beim Dosieren nicht geschaltet hat)
+    dose_err_dashboard_block(message);
 
     // Counter direkt nach Humidity - eigene Zeilen
     message += (check_phminus ? F("<span style=\"color:#0c0\">&#x2714;</span> ") : F("<span style=\"color:#c00\">&#x2716;</span> "));
@@ -1372,7 +1384,7 @@ void addTop(String &message)
                "<link rel='stylesheet' type='text/css' href='/style.css'>\n"
                "</head>\n");
   message += F("<body>\n");
-  message += F("<header>\n<h1>RWS Pool-KIT (V7.3)</h1>\n"
+  message += F("<header>\n<h1>RWS Pool-KIT (V7.5)</h1>\n"
                "<nav><center><p>"
                "<a href=\"/\" class=\"button3\">Dashboard</a>"
                "<a href=\"pool.htm\" class=\"button3\">Pool&Pump</a>"
@@ -1406,7 +1418,7 @@ void addTop2(String &message)
                "<link rel='stylesheet' type='text/css' href='/style.css'>\n"
                "</head>\n");
   message += F("<body>\n");
-  message += F("<header>\n<h1>RWS Pool-KIT (V7.3)</h1>\n"
+  message += F("<header>\n<h1>RWS Pool-KIT (V7.5)</h1>\n"
                "</center><main>\n");
 }
 
@@ -1415,7 +1427,7 @@ void addBottom(String &message) {
   message += F("</main>\n"
                "<footer>\n<p>");
   message += F("<span id='min'>");
-  message += F("&nbsp; RWS Pool-KIT V7.3 - (c)2021-2026 Bernd Eller <br>");
+  message += F("&nbsp; RWS Pool-KIT V7.5 - (c)2021-2026 Bernd Eller <br>");
   message += ("&nbsp; uptime: ");
   message += uptime_formatter::getUptime();
   server.send(200, "text/html", message);

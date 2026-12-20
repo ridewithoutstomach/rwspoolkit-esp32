@@ -1,5 +1,5 @@
 /* *****************************************************************
-   RWS Pool-Kit v7.3
+   RWS Pool-Kit v7.5
    Copyright (c) 2022-2026 Ridewithoutstomach
    https://rws.casa-eller.de
    https://github.com/ridewithoutstomach/rwspoolkit-esp32
@@ -89,8 +89,16 @@ void timer(){
      float s_temp = dht_temp();
      float w_lim = atof(winter_temp);
      float s_lim = atof(winter_shaft_temp);
+     // v7.5: Nach dem Booten liefern die Sensoren anfangs 0 Grad. Erst nach der
+     // Wartezeit darf Winter einschalten, bis dahin gilt der normale Timer.
+     static bool winter_boot_done = false;
+     if (!winter_boot_done && millis() >= (unsigned long)winter_boot_wait * 60000UL) winter_boot_done = true;
+
      if (!winter_active) {
-        if (w_temp < w_lim || s_temp < s_lim) {
+        if (!winter_boot_done) {
+           Serial.println(F("Winter: Boot-Wartezeit laeuft, kein Einschalten"));
+        }
+        else if (w_temp < w_lim || s_temp < s_lim) {
            winter_active = true;
            winter_on_ms = millis();
         }

@@ -1,5 +1,5 @@
 /* *****************************************************************
-   RWS Pool-Kit v7.3
+   RWS Pool-Kit v7.5
    Copyright (c) 2022-2026 Ridewithoutstomach
    https://rws.casa-eller.de
    https://github.com/ridewithoutstomach/rwspoolkit-esp32
@@ -114,6 +114,8 @@ void write_pool(){
         // v7.3: neu angehaengt - alte Config-Dateien enden vorher, dann bleiben die Defaults
         file.write(reinterpret_cast<uint8_t*>(&winter_hyst), sizeof(winter_hyst));
         file.write(reinterpret_cast<uint8_t*>(&winter_min_run), sizeof(winter_min_run));
+        // v7.5: Boot-Wartezeit Winter
+        file.write(reinterpret_cast<uint8_t*>(&winter_boot_wait), sizeof(winter_boot_wait));
 
         
         file.close();
@@ -150,6 +152,10 @@ void read_pool(){
         file.read(reinterpret_cast<uint8_t*>(&winter_min_run), sizeof(winter_min_run));
         if (!(winter_hyst >= 0.0f && winter_hyst <= 10.0f)) winter_hyst = 0.5;
         if (winter_min_run > 1440) winter_min_run = 30;
+        // v7.5: Boot-Wartezeit Winter (alte Config-Datei -> Default bleibt)
+        if (file.available() >= (int)sizeof(winter_boot_wait))
+          file.read(reinterpret_cast<uint8_t*>(&winter_boot_wait), sizeof(winter_boot_wait));
+        if (winter_boot_wait > 60) winter_boot_wait = 1;
         
         file.close();
   }    

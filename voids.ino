@@ -1,5 +1,5 @@
 /* *****************************************************************
-   RWS Pool-Kit v7.3
+   RWS Pool-Kit v7.5
    Copyright (c) 2022-2026 Ridewithoutstomach
    https://rws.casa-eller.de
    https://github.com/ridewithoutstomach/rwspoolkit-esp32
@@ -146,6 +146,52 @@ void pump_manual_dashboard_block(String &message) {
   message += m;
   message += F(" h</span>");
   message += F("</div>");
+}
+
+
+// v7.4: Dosier-Fehler merken. Uhrzeit nur beim ersten Fehler, der Text immer aktuell.
+void dose_err_set(uint8_t dev, const String &msg) {
+  if (dev > DOSE_DEV_PHMINUS) return;
+  if (dose_err_msg[dev][0] == '\0') {
+    if (ntp_synced) strlcpy(dose_err_time[dev], timeClient.getFormattedTime().c_str(), sizeof(dose_err_time[dev]));
+    else            strlcpy(dose_err_time[dev], "--:--", sizeof(dose_err_time[dev]));
+  }
+  strlcpy(dose_err_msg[dev], msg.c_str(), sizeof(dose_err_msg[dev]));
+}
+
+void dose_err_clear(uint8_t dev) {
+  if (dev > DOSE_DEV_PHMINUS) return;
+  dose_err_msg[dev][0]  = '\0';
+  dose_err_time[dev][0] = '\0';
+}
+
+// v7.4: Roter Kasten im Dashboard, nur wenn ein Dosier-EIN-Befehl nicht bestaetigt wurde.
+void dose_err_dashboard_block(String &message) {
+  bool ph = check_phminus && dose_err_msg[DOSE_DEV_PHMINUS][0] != '\0';
+  bool cl = (check_chlorinator || shock_active) && dose_err_msg[DOSE_DEV_CHLOR][0] != '\0';
+  if (!ph && !cl) return;
+
+  message += F("<div style=\"background:#c00; color:#fff; padding:0.8em 1.2em; margin:0.6em auto; "
+               "border:3px solid #ff0; border-radius:0.5em; max-width:560px; "
+               "font-size:1.25em; font-weight:bold; text-align:center; "
+               "text-shadow:0 0 4px #000;\">");
+  message += F("&#9888; <span style=\"font-size:1.15em\">DOSIERUNG FEHLGESCHLAGEN</span> &#9888;<br>");
+  message += F("<span style=\"font-size:0.85em; font-weight:normal\">");
+  if (cl) {
+    message += F("Chlorinator (seit ");
+    message += dose_err_time[DOSE_DEV_CHLOR];
+    message += F("): ");
+    message += html_escape(dose_err_msg[DOSE_DEV_CHLOR]);
+    message += F("<br>");
+  }
+  if (ph) {
+    message += F("PH-Minus (seit ");
+    message += dose_err_time[DOSE_DEV_PHMINUS];
+    message += F("): ");
+    message += html_escape(dose_err_msg[DOSE_DEV_PHMINUS]);
+    message += F("<br>");
+  }
+  message += F("</span></div>");
 }
 
 

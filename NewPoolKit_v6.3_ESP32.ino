@@ -1,5 +1,5 @@
 /* *****************************************************************
-   RWS Pool-Kit v7.3
+   RWS Pool-Kit v7.5
    Copyright (c) 2022-2026 Ridewithoutstomach
    https://rws.casa-eller.de
    https://github.com/ridewithoutstomach/rwspoolkit-esp32
@@ -8,6 +8,12 @@
   *****************************************************************
    MIT License - see LICENSE file for details.
   *******************************************************************/
+// v7.5 - Wintermodus: einstellbare Wartezeit nach dem Booten (Winter-Boot-Wait, Minuten).
+//         Vorher lasen die Sensoren beim Start 0 Grad -> Winter schaltete die Pumpe
+//         faelschlich ein und hielt sie fuer die Mindestlaufzeit an.
+// v7.4 - Dashboard: roter Kasten, wenn Chlorinator oder PH-Minus beim Dosieren nicht
+//         schaltet (keine Verbindung, keine Antwort, Tasmota-Fehler wie falsches Relais).
+//         Verschwindet beim naechsten erfolgreichen Schalten oder "Test Device".
 // v7.2 - Chlorinator + PH-Minus: Tasmota-Relais 1-8 waehlbar (leer = Power1, wie bisher)
 //       - Alle Tasmota-Befehle senden einen Referer (IP des Geraets) -> funktioniert
 //         auch mit aktiver Tasmota-Referer-Pruefung (SetOption128 0), Hostname bleibt
@@ -168,6 +174,7 @@ float winter_hyst = 0.5;          // °C - Aus erst bei Schwelle + Hysterese
 uint16_t winter_min_run = 30;     // Minuten - Mindestlaufzeit nach Winter-Einschalten
 bool winter_active = false;       // Winter-Modus hat die Pumpe angefordert
 unsigned long winter_on_ms = 0;   // Startzeitpunkt der Winter-Anforderung
+uint16_t winter_boot_wait = 1;    // v7.5: Minuten nach dem Booten, bevor Winter einschalten darf (0 = aus)
 
 
 char reboot_delay[14] {"0"};  // in Stunden! 0 = kein auto-reboot
@@ -369,6 +376,14 @@ unsigned long heater_fail_time = 0;
 unsigned long fan_fail_time = 0;
 unsigned long phminus_fail_time = 0;
 unsigned long flowcontrol_fail_time = 0;
+
+// v7.4: Dosier-Fehleranzeige (roter Kasten im Dashboard). Nur fuer den EIN-Befehl beim
+// Dosieren (Chlorinator, PH-Minus). Leerer Text = kein Fehler. Geloescht beim naechsten
+// erfolgreichen Schalten (Dosierung oder "Test Device") bzw. beim Neustart.
+#define DOSE_DEV_CHLOR    0
+#define DOSE_DEV_PHMINUS  1
+char dose_err_msg[2][64]  {"", ""};   // Tasmota-Antwort bzw. Fehlertext
+char dose_err_time[2][6]  {"", ""};   // "HH:MM" des ersten Fehlers
 
 
 
@@ -1014,6 +1029,16 @@ String tasmota_cmd(const char* host, const char* pw, const String &cmnd, unsigne
   if (!cached_connect(host, 80, fail_time)) return F("Keine Verbindung zum Host");
   client.print(String("GET ") + "/cm?user=admin&password=" + url_encode(pw) + "&cmnd=" + cmnd
                + " HTTP/1.1\r\n" + "Host: " + host + "\r\n" + referer_hdr() + "Connection: close\r\n\r\n");
+  String out = tasmota_read_body();
+  if (out.length() == 0) return F("Keine Antwort (Verbindung abgebrochen, Referer/Passwort?)");
+  Serial.print("Tasmota "); Serial.print(host); Serial.print(" "); Serial.print(cmnd);
+  Serial.print(" -> "); Serial.println(out);
+  return out;
+}
+
+// v7.4: Antwort nach client.print() lesen (max. 3 s), Verbindung schliessen und den
+// Body ohne HTTP-Header liefern. Leer = keine Antwort.
+String tasmota_read_body() {
   String resp;
   unsigned long start = millis();
   while (millis() - start < 3000UL && (client.connected() || client.available())) {
@@ -1021,12 +1046,10 @@ String tasmota_cmd(const char* host, const char* pw, const String &cmnd, unsigne
     yield();
   }
   client.stop();
-  if (resp.length() == 0) return F("Keine Antwort (Verbindung abgebrochen, Referer/Passwort?)");
+  if (resp.length() == 0) return resp;
   int body = resp.indexOf("\r\n\r\n");
   String out = (body >= 0) ? resp.substring(body + 4) : resp;
   out.trim();
-  Serial.print("Tasmota "); Serial.print(host); Serial.print(" "); Serial.print(cmnd);
-  Serial.print(" -> "); Serial.println(out);
   return out;
 }
 
@@ -1059,6 +1082,27 @@ bool tasmota_power(const char* host, const char* pw, const char* relay, bool on,
   client.stop();
   Serial.print("Tasmota "); Serial.print(host); Serial.print(" Power"); Serial.print(relay_nr(relay));
   Serial.println(on ? " ON" : " OFF");
+  return true;
+}
+
+// v7.4: EIN-Befehl fuer eine Dosierung (Chlorinator, PH-Minus). Wie tasmota_power(..., true, ...),
+// liest aber die Tasmota-Antwort und meldet das Ergebnis an die Dosier-Fehleranzeige.
+// Rueckgabe bewusst wie tasmota_power() (true = Befehl gesendet), damit sich das
+// Schaltverhalten nicht aendert - es kommt nur die Anzeige dazu.
+bool tasmota_power_dose(const char* host, const char* pw, const char* relay, unsigned long &fail_time, uint8_t dev) {
+  if (!cached_connect(host, 80, fail_time)) {
+    dose_err_set(dev, F("keine Verbindung zum Tasmota"));
+    return false;
+  }
+  client.print(String("GET ") + "/cm?user=admin&password=" + url_encode(pw) + "&cmnd=Power" + relay_nr(relay) + "%201"
+               + " HTTP/1.1\r\n" + "Host: " + host + "\r\n" + referer_hdr() + "Connection: close\r\n\r\n");
+  String out = tasmota_read_body();
+  Serial.print("Tasmota "); Serial.print(host); Serial.print(" Power"); Serial.print(relay_nr(relay));
+  Serial.print(" ON -> "); Serial.println(out);
+  // Tasmota bestaetigt mit {"POWER":"ON"} bzw. {"POWERn":"ON"}; alles andere = nicht geschaltet
+  if (out.indexOf("\"ON\"") >= 0) dose_err_clear(dev);
+  else if (out.length() == 0)     dose_err_set(dev, F("keine Antwort vom Tasmota"));
+  else                            dose_err_set(dev, out);
   return true;
 }
 

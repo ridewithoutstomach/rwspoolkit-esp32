@@ -1,5 +1,5 @@
 /* *****************************************************************
-   RWS Pool-Kit v7.3
+   RWS Pool-Kit v7.5
    Copyright (c) 2022-2026 Ridewithoutstomach
    https://rws.casa-eller.de
    https://github.com/ridewithoutstomach/rwspoolkit-esp32
@@ -115,7 +115,7 @@ const char* chlor_phase_name(uint8_t p) {
 // Chlorinator-Tasmota schalten + ThingSpeak-Field setzen.
 // Pumpe wird hier nicht angefasst.
 void chlorinator_on() {
-  if (!tasmota_power(hostname_chlorinator, password_chlorinator, relay_chlorinator, true, chlorinator_fail_time)) {
+  if (!tasmota_power_dose(hostname_chlorinator, password_chlorinator, relay_chlorinator, chlorinator_fail_time, DOSE_DEV_CHLOR)) {
     Serial.println("connection chlorinator failed");
     return;
   }

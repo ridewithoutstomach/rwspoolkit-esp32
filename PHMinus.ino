@@ -1,5 +1,5 @@
 /* *****************************************************************
-   RWS Pool-Kit v7.3
+   RWS Pool-Kit v7.5
    Copyright (c) 2022-2026 Ridewithoutstomach
    https://rws.casa-eller.de
    https://github.com/ridewithoutstomach/rwspoolkit-esp32
@@ -170,7 +170,7 @@ void check_phMinus(){
                    
 
 
-             if (!tasmota_power(hostname_phminus, password_phminus, relay_phminus, true, phminus_fail_time)) {
+             if (!tasmota_power_dose(hostname_phminus, password_phminus, relay_phminus, phminus_fail_time, DOSE_DEV_PHMINUS)) {
                 Serial.println("connection PHMinus-Pump failed");
                 phminus_dblchk_counter = 0;
                 write_phminuspmp();
